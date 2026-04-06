@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Sign Language Detection - HandSign</title>
+
+    <!-- Google Fonts - Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- TensorFlow.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+
+    <!-- MediaPipe Hands CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469404/hands.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background: radial-gradient(ellipse at center, #0b0b0f 0%, #1a0f0a 100%);
+            color: #eaeaea;
+            overflow-x: hidden;
+        }
+
+        #video, #overlay {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            /* Memastikan video mengisi seluruh kotak */
+            border-radius: 12px;
+        }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 640px;
+            /* Ukuran maksimal kotak */
+            max-height: 480px;
+            /* Ukuran maksimal kotak */
+        }
+
+        /* Custom button styles */
+        .btn-primary {
+            background: rgba(255, 122, 24, 0.15);
+            border: 1px solid rgba(255, 122, 24, 0.3);
+            color: #ffb347;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary:hover {
+            background: rgba(255, 122, 24, 0.25);
+            border-color: rgba(255, 122, 24, 0.5);
+            box-shadow: 0 0 20px rgba(255, 122, 24, 0.4);
+        }
+
+        .btn-secondary {
+            background: rgba(234, 234, 234, 0.1);
+            border: 1px solid rgba(234, 234, 234, 0.2);
+            color: #eaeaea;
+            transition: all 0.3s ease;
+        }
+
+        .btn-secondary:hover {
+            background: rgba(234, 234, 234, 0.15);
+            border-color: rgba(234, 234, 234, 0.3);
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Header -->
+    <header class="glass sticky top-0 left-0 right-0 z-50 border-b border-amber-900/20">
+        <nav class="container mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <img src="/image/logo.png" alt="HandSign Logo" class="h-10 w-auto object-contain"
+                        onerror="this.onerror=null; this.src='/image/logo.png'">
+                </div>
+                <a href="index.html" class="text-gray-300 hover:text-amber-400 transition-colors">← Back to Home</a>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-8">
+        <h1 class="text-4xl md:text-5xl font-black mb-8 text-center">
+            AI Sign Language Detection
+        </h1>
+
+        <div class="grid lg:grid-cols-2 gap-8">
+            <!-- Left: Camera Panel -->
+            <div class="space-y-6">
+                <div class="card-glass p-6">
+                    <h2 class="text-2xl font-bold mb-4">Live Camera Feed</h2>
+                    <div class="video-container">
+                        <video id="video" autoplay playsinline muted></video>
+                        <canvas id="overlay"></canvas>
+                    </div>
+                    <div id="status" class="mt-4 text-sm text-gray-400" aria-live="polite">
+                        Waiting to start...
+                    </div>
+                    <div id="stats" class="mt-2 text-xs text-gray-500">
+                        FPS: 0 | Hands: 0
+                    </div>
+                </div>
+
+                <!-- Control Buttons -->
+                <div class="card-glass p-6">
+                    <h3 class="text-xl font-bold mb-4">Controls</h3>
+                    <div class="grid grid-cols-2 gap-4">
+                        <button id="start-btn" class="btn-primary px-6 py-3 rounded-full font-medium"
+                            onclick="startCamera()">
+                            Start detection
+                        </button>
+                        <button id="stop-btn" class="btn-secondary px-6 py-3 rounded-full font-medium" disabled>
+                            Stop
+                        </button>
+                        <button id="toggle-camera-btn" class="btn-secondary px-6 py-3 rounded-full font-medium"
+                            disabled>
+                            Toggle Camera
+                        </button>
+                        <button id="clear-btn" class="btn-secondary px-6 py-3 rounded-full font-medium">
+                            Clear Output
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Output Panel -->
+            <div class="space-y-6">
+                <div class="card-glass p-6">
+                    <h2 class="text-2xl font-bold mb-4">AI Sign Recognition Output</h2>
+                    <textarea id="output" readonly
+                        class="w-full h-96 bg-gray-900/50 border border-gray-700 rounded-lg p-4 text-gray-200 font-mono text-sm resize-none focus:outline-none focus:border-amber-500"
+                        aria-label="AI recognition output" aria-live="polite"></textarea>
+                    <div class="flex gap-4 mt-4">
+                        <button id="copy-btn"
+                            class="btn-primary px-6 py-3 rounded-full font-medium flex-1 flex items-center justify-center space-x-2">
+                            <span>📄</span>
+                            <span>Copy text output</span>
+                        </button>
+                        <button id="save-btn"
+                            class="btn-secondary px-6 py-3 rounded-full font-medium flex-1 flex items-center justify-center space-x-2">
+                            <span>💾</span>
+                            <span>Save Result</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Gesture Info -->
+                <div class="card-glass p-6">
+                    <h3 class="text-xl font-bold mb-4">Current Gesture</h3>
+                    <div id="gesture-label" class="text-3xl font-bold text-amber-400 mb-2">
+                        -
+                    </div>
+                    <p id="gesture-desc" class="text-gray-400 text-sm">
+                        No gesture detected
+                    </p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let video = document.getElementById('video');
+        let canvas = document.createElement('canvas');
+        let context = canvas.getContext('2d');
+
+        // Load model using TensorFlow.js
+        async function loadModel() {
+            model = await tf.loadLayersModel('path_to_your_model/model.json');
+        }
+
+        // Function to start the camera and capture frames
+        async function startCamera() {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            video.srcObject = stream;
+            video.play();
+
+            // Wait for video to start playing
+            video.onloadeddata = () => {
+                // Start detecting and processing the image
+                processImage();
+            };
+        }
+
+        // Function to process and send image to Flask for prediction
+        async function processImage() {
+            // Capture the current frame from the video
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const imageData = canvas.toDataURL('image/jpeg');  // Convert to base64 string
+
+            // Send image to Flask for processing
+            const response = await fetch('/predict', {
+                method: 'POST',
+                body: JSON.stringify({ image: imageData }),
+                headers: { 'Content-Type': 'application/json' }
+            });
+
+            const data = await response.json();
+            document.getElementById('gesture-label').innerText = data.label;
+            document.getElementById('gesture-desc').innerText = `Confidence: ${data.confidence.toFixed(2)}%`;
+
+            // Request the next frame to process
+            requestAnimationFrame(processImage);
+        }
+
+        // Initialize the model
+        loadModel();
+    </script>
+</body>
+
+</html>
